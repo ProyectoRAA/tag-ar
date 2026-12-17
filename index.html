@@ -26,7 +26,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.4 -a
 .btn{pointer-events:auto;position:fixed;border:0;border-radius:50%;color:#fff;font-weight:900}
 #g_fire{right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:96px;height:96px;background:rgba(255,46,90,.85);font-size:18px;box-shadow:0 0 0 4px rgba(255,255,255,.35)}
 #g_fire:active{transform:scale(.93)}
-#g_reload{right:128px;bottom:calc(env(safe-area-inset-bottom) + 28px);width:64px;height:64px;background:rgba(255,255,255,.22);font-size:12px}
+#g_reload{right:126px;bottom:calc(env(safe-area-inset-bottom) + 26px);width:72px;height:72px;background:rgba(255,255,255,.22);font-size:10px;padding:0}
 #g_skbtn{left:16px;top:calc(env(safe-area-inset-top) + 52px);width:auto;height:auto;border-radius:8px;padding:6px 10px;background:rgba(0,0,0,.45);font-size:12px;font-weight:600}
 #g_start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0d12;padding:24px;text-align:center;z-index:5}
 #g_start h1{margin:0;font-size:44px;line-height:1.05;color:var(--acc)}
@@ -46,14 +46,14 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.4 -a
 </div>
 <div id="g_ammo"><span id="g_am">12</span>/12<small id="g_amlbl">CARGADOR</small></div>
 <button class="btn" id="g_skbtn">Esqueleto: no</button>
-<button class="btn" id="g_reload">RECARGAR</button>
+<button class="btn" id="g_reload">RECAR-<br>GAR</button>
 <button class="btn" id="g_fire">FUEGO</button>
 <div id="g_start">
   <h1>TAG AR</h1>
   <p>Apunta la mira a una persona y dispara. Cabeza = más daño. Juega solo en interiores o en un lugar cerrado.</p>
   <button class="btn" id="g_go">JUGAR</button>
   <div id="g_st"></div>
-  <small style="opacity:.4">v3</small>
+  <small style="opacity:.4">v4</small>
 </div>
 
 <script type="module">
