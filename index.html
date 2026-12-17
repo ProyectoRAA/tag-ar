@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tag AR - prototipo</title>
+<style>
+:root{--acc:#ff2e5a;--ok:#2bff88;--ink:#fff}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
+#cam,#fx{position:fixed;inset:0;width:100%;height:100%}
+#cam{object-fit:cover}
+#flash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(transparent 40%,rgba(255,0,40,.55));opacity:0;transition:opacity .25s}
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px)}
+.top{display:flex;justify-content:space-between;font-weight:800;font-size:15px;text-shadow:0 1px 3px #000}
+.top b{font-size:22px}
+#msg{position:fixed;left:0;right:0;top:22%;text-align:center;font-weight:900;font-size:34px;letter-spacing:1px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .3s}
+#cross{position:fixed;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border:2px solid rgba(255,255,255,.85);border-radius:50%}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;left:50%;top:50%}
+#cross::before{width:2px;height:16px;margin:-8px 0 0 -1px}
+#cross::after{width:16px;height:2px;margin:-1px 0 0 -8px}
+#cross.on{border-color:var(--acc);box-shadow:0 0 12px var(--acc)}
+#ammo{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 22px);font-weight:900;font-size:30px;text-shadow:0 1px 4px #000}
+#ammo small{font-size:14px;opacity:.8;display:block}
+.btn{pointer-events:auto;position:fixed;border:0;border-radius:50%;color:#fff;font-weight:900}
+#fire{right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:96px;height:96px;background:rgba(255,46,90,.85);font-size:18px;box-shadow:0 0 0 4px rgba(255,255,255,.35)}
+#fire:active{transform:scale(.93)}
+#reload{right:128px;bottom:calc(env(safe-area-inset-bottom) + 28px);width:64px;height:64px;background:rgba(255,255,255,.22);font-size:12px}
+#dbg{left:16px;top:calc(env(safe-area-inset-top) + 52px);width:auto;height:auto;border-radius:8px;padding:6px 10px;background:rgba(0,0,0,.45);font-size:12px;font-weight:600}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0d12;padding:24px;text-align:center;z-index:5}
+#start h1{margin:0;font-size:44px;line-height:1.05;color:var(--acc)}
+#start p{margin:0;max-width:340px;opacity:.85}
+#go{position:static;border-radius:14px;width:auto;height:auto;padding:16px 34px;font-size:20px;background:var(--acc)}
+#st{font-size:13px;opacity:.7;min-height:1.4em}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="fx"></canvas>
+<div id="flash"></div>
+<div id="cross"></div>
+<div id="msg"></div>
+<div id="hud">
+  <div class="top"><span>BAJAS <b id="kills">0</b></span><span>PUNTOS <b id="pts">0</b></span><span>PRECISIÓN <b id="acc">0%</b></span></div>
+</div>
+<div id="ammo"><span id="am">12</span>/12<small id="amlbl">CARGADOR</small></div>
+<button class="btn" id="dbg">Esqueleto: no</button>
+<button class="btn" id="reload">RECARGAR</button>
+<button class="btn" id="fire">FUEGO</button>
+<div id="start">
+  <h1>TAG AR</h1>
+  <p>Apunta la mira a una persona y dispara. Cabeza = más daño. Juega solo en interiores o en un lugar cerrado.</p>
+  <button class="btn" id="go">JUGAR</button>
+  <div id="st"></div>
+</div>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+{
+const $=id=>document.getElementById(id);
+const video=$('cam'),cv=$('fx'),ctx=cv.getContext('2d');
+const CFG={hp:200,mag:12,reloadMs:1400,respawnMs:4000,
+  dmg:{head:[85,100],torso:[35,45],limb:[18,25],body:[12,16]}};
+let pose=null,lastT=-1,poses=[],targets=[],nextId=1;
+let ammo=CFG.mag,reloading=false,shots=0,hits=0,kills=0,pts=0,showSk=false;
+const pops=[];let actx=null;
+
+// ---------- audio ----------
+function beep(type){
+  if(!actx)return;const t=actx.currentTime;
+  if(type==='shot'){
+    const len=.12,b=actx.createBuffer(1,actx.sampleRate*len,actx.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+    const s=actx.createBufferSource(),g=actx.createGain(),f=actx.createBiquadFilter();
+    f.type='lowpass';f.frequency.value=1800;s.buffer=b;g.gain.value=.9;
+    s.connect(f).connect(g).connect(actx.destination);s.start(t);return;
+  }
+  const o=actx.createOscillator(),g=actx.createGain();
+  const m={hit:[880,.06],head:[1320,.12],kill:[440,.35],empty:[180,.05],reload:[600,.08]}[type];
+  o.type=type==='kill'?'sawtooth':'square';o.frequency.setValueAtTime(m[0],t);
+  if(type==='kill')o.frequency.exponentialRampToValueAtTime(110,t+m[1]);
+  g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+m[1]);
+  o.connect(g).connect(actx.destination);o.start(t);o.stop(t+m[1]);
+}
+
+// ---------- start ----------
+$('go').onclick=async()=>{
+  try{
+    actx=new (window.AudioContext||window.webkitAudioContext)();
+    $('st').textContent='Abriendo cámara…';
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject=s;await video.play();
+    $('st').textContent='Cargando detector de personas (la primera vez tarda)…';
+    const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:d},runningMode:"VIDEO",numPoses:4,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+    try{pose=await PoseLandmarker.createFromOptions(fs,opts("GPU"))}catch(e){pose=await PoseLandmarker.createFromOptions(fs,opts("CPU"))}
+    $('start').style.display='none';
+    resize();requestAnimationFrame(loop);
+  }catch(e){$('st').textContent='Error: '+(e.message||e)+'. Revisa que la página esté en https y que diste permiso a la cámara.'}
+};
+
+// ---------- geometry: map normalized video coords to screen (object-fit:cover) ----------
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);
+function toScreen(p){
+  const vw=video.videoWidth||1,vh=video.videoHeight||1,s=Math.max(W/vw,H/vh);
+  return{x:p.x*vw*s+(W-vw*s)/2,y:p.y*vh*s+(H-vh*s)/2,v:p.visibility??1};
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function segDist(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy||1;let t=((p.x-a.x)*dx+(p.y-a.y)*dy)/l;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)}
+function inPoly(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c}return c}
+const LIMBS=[[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28]];
+
+// zone hit test for one pose (screen coords)
+function zoneAt(P,c){
+  const sh=dist(P[11],P[12])||40;
+  const head={x:P[0].x,y:P[0].y},hr=Math.max(dist(P[7],P[8])*0.85,sh*0.32);
+  if(P[0].v>.3&&dist(c,head)<hr)return'head';
+  const torso=[P[11],P[12],P[24],P[23]];
+  if(inPoly(c,torso))return'torso';
+  const th=sh*0.22;
+  for(const[a,b]of LIMBS)if(P[a].v>.3&&P[b].v>.3&&segDist(c,P[a],P[b])<th)return'limb';
+  const vis=P.filter(p=>p.v>.3);if(!vis.length)return null;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of vis){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}
+  const m=sh*0.15;if(c.x>x0-m&&c.x<x1+m&&c.y>y0-m-hr&&c.y<y1+m)return'body';
+  return null;
+}
+
+// ---------- simple tracking: keep same id/HP for a person between frames ----------
+function track(){
+  const now=performance.now();
+  const cs=poses.map(P=>({x:(P[11].x+P[12].x+P[23].x+P[24].x)/4,y:(P[11].y+P[12].y+P[23].y+P[24].y)/4,P}));
+  const used=new Set();
+  for(const c of cs){
+    let best=null,bd=Math.max(W,H)*0.25;
+    for(const t of targets){if(used.has(t))continue;const d=Math.hypot(t.x-c.x,t.y-c.y);if(d<bd){bd=d;best=t}}
+    if(!best){best={id:nextId++,hp:CFG.hp,deadUntil:0};targets.push(best)}
+    used.add(best);best.x=c.x;best.y=c.y;best.P=c.P;best.seen=now;
+  }
+  targets=targets.filter(t=>now-t.seen<1500);
+  for(const t of targets)if(t.deadUntil&&now>t.deadUntil){t.deadUntil=0;t.hp=CFG.hp}
+}
+
+// ---------- shooting ----------
+function msg(t,col){const m=$('msg');m.textContent=t;m.style.color=col||'#fff';m.style.opacity=1;clearTimeout(msg.h);msg.h=setTimeout(()=>m.style.opacity=0,900)}
+function hud(){$('am').textContent=ammo;$('kills').textContent=kills;$('pts').textContent=pts;$('acc').textContent=(shots?Math.round(hits/shots*100):0)+'%'}
+function reload(){
+  if(reloading||ammo===CFG.mag)return;reloading=true;$('amlbl').textContent='RECARGANDO…';beep('reload');
+  setTimeout(()=>{ammo=CFG.mag;reloading=false;$('amlbl').textContent='CARGADOR';hud()},CFG.reloadMs);
+}
+function fire(){
+  if(!pose||reloading)return;
+  if(ammo<=0){beep('empty');msg('SIN BALAS');reload();return}
+  ammo--;shots++;beep('shot');
+  const c={x:W/2,y:H/2},now=performance.now();
+  let hit=null;
+  for(const t of targets){if(t.deadUntil||now-t.seen>250)continue;const z=zoneAt(t.P,c);if(z&&(!hit||z==='head')){hit={t,z}}}
+  if(hit){
+    const[a,b]=CFG.dmg[hit.z],d=Math.round(a+Math.random()*(b-a));
+    hits++;hit.t.hp-=d;pts+=d;
+    pops.push({x:c.x+(Math.random()*40-20),y:c.y-30,txt:d,head:hit.z==='head',t:now});
+    beep(hit.z==='head'?'head':'hit');
+    if(hit.z==='head')msg('¡HEADSHOT!','#ffd400');
+    if(hit.t.hp<=0){kills++;pts+=100;hit.t.deadUntil=now+CFG.respawnMs;beep('kill');msg('ELIMINADO','#ff2e5a');
+      const f=$('flash');f.style.opacity=1;setTimeout(()=>f.style.opacity=0,250)}
+    $('cross').classList.add('on');setTimeout(()=>$('cross').classList.remove('on'),120);
+    navigator.vibrate?.(40);
+  }
+  if(ammo===0)setTimeout(reload,300);
+  hud();
+}
+$('fire').addEventListener('touchstart',e=>{e.preventDefault();fire()},{passive:false});
+$('fire').addEventListener('mousedown',fire);
+$('reload').onclick=reload;
+$('dbg').onclick=()=>{showSk=!showSk;$('dbg').textContent='Esqueleto: '+(showSk?'sí':'no')};
+
+// ---------- draw ----------
+function draw(now){
+  ctx.clearRect(0,0,W,H);
+  for(const t of targets){
+    if(now-t.seen>250)continue;const P=t.P;
+    let x0=1e9,y0=1e9,x1=-1e9;for(const p of P){if(p.v<.3)continue;x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x)}
+    if(x0>1e8)continue;
+    const bw=Math.max(60,Math.min(160,x1-x0)),bx=(x0+x1)/2-bw/2,by=y0-38;
+    if(t.deadUntil){ctx.fillStyle='rgba(255,46,90,.9)';ctx.font='900 16px system-ui';ctx.textAlign='center';ctx.fillText('ELIMINADO  '+Math.ceil((t.deadUntil-now)/1000)+'s',(x0+x1)/2,by+6);continue}
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(bx,by,bw,8);
+    const f=Math.max(0,t.hp/CFG.hp);ctx.fillStyle=f>.5?'#2bff88':f>.25?'#ffd400':'#ff2e5a';ctx.fillRect(bx,by,bw*f,8);
+    ctx.fillStyle='#fff';ctx.font='700 12px system-ui';ctx.textAlign='left';ctx.fillText('J'+t.id+'  '+Math.max(0,t.hp),bx,by-4);
+    if(showSk){
+      ctx.strokeStyle='rgba(43,255,136,.8)';ctx.lineWidth=3;
+      for(const[a,b]of[[11,12],[11,23],[12,24],[23,24],...LIMBS]){if(P[a].v<.3||P[b].v<.3)continue;ctx.beginPath();ctx.moveTo(P[a].x,P[a].y);ctx.lineTo(P[b].x,P[b].y);ctx.stroke()}
+      const hr=Math.max(dist(P[7],P[8])*0.85,dist(P[11],P[12])*0.32);ctx.beginPath();ctx.arc(P[0].x,P[0].y,hr,0,7);ctx.stroke();
+    }
+  }
+  for(let i=pops.length-1;i>=0;i--){
+    const p=pops[i],a=(now-p.t)/900;if(a>1){pops.splice(i,1);continue}
+    ctx.globalAlpha=1-a;ctx.fillStyle=p.head?'#ffd400':'#fff';ctx.font=`900 ${p.head?34:26}px system-ui`;ctx.textAlign='center';
+    ctx.strokeStyle='#000';ctx.lineWidth=4;ctx.strokeText(p.txt,p.x,p.y-a*60);ctx.fillText(p.txt,p.x,p.y-a*60);ctx.globalAlpha=1;
+  }
+}
+
+// ---------- loop ----------
+function loop(){
+  const now=performance.now();
+  if(video.readyState>=2&&video.currentTime!==lastT){
+    lastT=video.currentTime;
+    const r=pose.detectForVideo(video,now);
+    poses=(r.landmarks||[]).map(L=>L.map(toScreen));
+    track();
+  }
+  const c={x:W/2,y:H/2};
+  $('cross').classList.toggle('on',targets.some(t=>!t.deadUntil&&now-t.seen<250&&zoneAt(t.P,c)));
+  draw(now);
+  requestAnimationFrame(loop);
+}
+}
+</script>
+</body>
+</html>
