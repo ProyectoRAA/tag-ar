@@ -27,7 +27,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.4 -a
 #fire{right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:96px;height:96px;background:rgba(255,46,90,.85);font-size:18px;box-shadow:0 0 0 4px rgba(255,255,255,.35)}
 #fire:active{transform:scale(.93)}
 #reload{right:128px;bottom:calc(env(safe-area-inset-bottom) + 28px);width:64px;height:64px;background:rgba(255,255,255,.22);font-size:12px}
-#dbg{left:16px;top:calc(env(safe-area-inset-top) + 52px);width:auto;height:auto;border-radius:8px;padding:6px 10px;background:rgba(0,0,0,.45);font-size:12px;font-weight:600}
+#skbtn{left:16px;top:calc(env(safe-area-inset-top) + 52px);width:auto;height:auto;border-radius:8px;padding:6px 10px;background:rgba(0,0,0,.45);font-size:12px;font-weight:600}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0d12;padding:24px;text-align:center;z-index:5}
 #start h1{margin:0;font-size:44px;line-height:1.05;color:var(--acc)}
 #start p{margin:0;max-width:340px;opacity:.85}
@@ -45,7 +45,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.4 -a
   <div class="top"><span>BAJAS <b id="kills">0</b></span><span>PUNTOS <b id="pts">0</b></span><span>PRECISIÓN <b id="acc">0%</b></span></div>
 </div>
 <div id="ammo"><span id="am">12</span>/12<small id="amlbl">CARGADOR</small></div>
-<button class="btn" id="dbg">Esqueleto: no</button>
+<button class="btn" id="skbtn">Esqueleto: no</button>
 <button class="btn" id="reload">RECARGAR</button>
 <button class="btn" id="fire">FUEGO</button>
 <div id="start">
@@ -174,7 +174,7 @@ function fire(){
 $('fire').addEventListener('touchstart',e=>{e.preventDefault();fire()},{passive:false});
 $('fire').addEventListener('mousedown',fire);
 $('reload').onclick=reload;
-$('dbg').onclick=()=>{showSk=!showSk;$('dbg').textContent='Esqueleto: '+(showSk?'sí':'no')};
+$("skbtn").onclick=()=>{showSk=!showSk;$("skbtn").textContent='Esqueleto: '+(showSk?'sí':'no')};
 
 // ---------- draw ----------
 function draw(now){
